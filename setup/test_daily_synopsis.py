@@ -1,0 +1,221 @@
+"""Offline tests: the real SDK talks to a fake API on localhost, git to a local bare repo.
+
+Run with: .venv/bin/python -m unittest -v   (from the setup folder)
+"""
+import datetime as dt
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import unittest
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+import daily_synopsis as ds
+
+DATE = dt.date(2026, 12, 31)
+SRT = "1\r\n00:00:01,760 --> 00:00:03,840\r\n<i>Hello</i> there 42\r\n\r\n2\r\n00:00:04,000 --> 00:00:05,000\r\nbye\r\n"
+
+
+class FakeAPI(BaseHTTPRequestHandler):
+    calls, mode = [], ""
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, body, kind="application/json"):
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("content-type", kind)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_DELETE(self):
+        self.reply({"id": "x", "type": "file_deleted"})
+
+    def do_GET(self):
+        file_id = self.path.split("/")[3].split("?")[0]
+        if "/content" not in self.path:
+            name = {"file_zip": "out.zip", "file_md": "readme.md"}[file_id]
+            return self.reply({"id": file_id, "type": "file", "filename": name, "mime_type": "x",
+                               "size_bytes": 1, "created_at": "2026-12-31T00:00:00Z", "downloadable": True})
+        if file_id == "file_md":
+            return self.reply(b"# Overall", "text/markdown")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for n, name in enumerate(ds.CATEGORIES, 1):
+                archive.writestr(f"synopsis/{n}_{name.replace(' ', '_')}.md", f"# {name}")
+        self.reply(buffer.getvalue(), "application/zip")
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers["content-length"]))
+        if self.path.startswith("/v1/files"):
+            return self.reply({"id": "file_up", "type": "file", "filename": "synopsis.zip", "mime_type": "x",
+                               "size_bytes": 1, "created_at": "2026-12-31T00:00:00Z", "downloadable": False})
+        body = json.loads(raw)
+        self.calls.append(body)
+        text = json.dumps(body["messages"][0], ensure_ascii=False)
+        stop, container = "end_turn", None
+        if "Take notes for a colleague" in text:
+            block = {"type": "text", "text": "notes"}
+            if "badword" in text:
+                stop, block["text"] = "refusal", ""
+        else:
+            container = {"id": "cont_1", "expires_at": "2027-01-01T00:00:00Z"}
+            wants_zip = "Given the following podcasts" in text
+            files = [{"type": "bash_code_execution_output", "file_id": "file_zip" if wants_zip else "file_md"}]
+            if wants_zip and len(body["messages"]) == 1:
+                stop, files = "pause_turn", []
+            if self.mode == "no files":
+                files = []
+            block = {"type": "bash_code_execution_tool_result", "tool_use_id": "srvtoolu_1", "content": {
+                "type": "bash_code_execution_result", "stdout": "", "stderr": "", "return_code": 0,
+                "content": files}}
+        usage = {"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+        events = [
+            {"type": "message_start", "message": {
+                "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"], "content": [],
+                "stop_reason": None, "stop_sequence": None, "usage": usage, "container": container}},
+            {"type": "content_block_start", "index": 0, "content_block": block},
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None, "container": container},
+             "usage": usage},
+            {"type": "message_stop"},
+        ]
+        self.reply("".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode(),
+                   "text/event-stream")
+
+
+class DailyRun(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.day = self.root / "podcasts" / f"srt_today_{DATE}"
+        self.day.mkdir(parents=True)
+        (self.root / "podcasts" / "state.db").write_text("keep")
+        self.remote = self.root / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", self.remote], check=True)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAPI)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        FakeAPI.calls, FakeAPI.mode = [], ""
+        for patch in (
+            mock.patch.dict(os.environ, {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}",
+                                         "ANTHROPIC_API_KEY": "test", "NO_PROXY": "127.0.0.1"}),
+            mock.patch.object(ds, "CONFIG_DIR", self.root / "config"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.config = {**ds.DEFAULTS, "repo": "o/r", "remote": str(self.remote),
+                       "podcasts_dir": str(self.root / "podcasts"), "settle_seconds": 0}
+        self.synopsis = self.root / "podcasts" / "synopsis"
+
+    def add(self, name, text=SRT):
+        path = self.day / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def run_day(self, wait=False):
+        return ds.run(DATE, self.config, wait=wait)
+
+    def pushed(self, *args):
+        return subprocess.run(["git", "--git-dir", self.remote, "-c", "core.quotepath=off", *args],
+                              capture_output=True, text=True, check=True).stdout
+
+    def test_small_day_is_two_calls_and_cleans_up(self):
+        self.add("a.srt")
+        self.add("nested/b.SRT")
+        self.add("nested/notes.txt")
+        self.assertEqual(self.run_day(), 0)
+        self.assertEqual([p.name for p in self.day.rglob("*")], ["nested", "notes.txt"])
+        self.assertEqual({p.name for p in self.synopsis.iterdir()},
+                         {*ds.CATEGORIES, "readme.md", "podtrac_logo.png"})
+        self.assertTrue((self.root / "podcasts" / "state.db").exists())
+        first, resumed, last = FakeAPI.calls
+        self.assertIn(ds.SYNOPSIS_PROMPT, first["messages"][0]["content"])
+        self.assertIn("=== a.srt ===\nHello there 42 bye", first["messages"][0]["content"])
+        self.assertEqual(resumed["container"], "cont_1")
+        self.assertEqual(last["messages"][0]["content"][1], {"type": "container_upload", "file_id": "file_up"})
+        for call in FakeAPI.calls:
+            self.assertEqual((call["model"], call["output_config"], call["tools"]),
+                             ("claude-haiku-5-5", {"effort": "low"}, ds.CODE_EXECUTION))
+        files = self.pushed("ls-tree", "-r", "--name-only", "December-31-Thursday-2026").splitlines()
+        self.assertEqual(len(files), 12)
+        self.assertIn("synopsis/Entertainment, celebrity and gossip/readme.md", files)
+
+    def test_every_link_and_image_resolves(self):
+        self.add("a.srt")
+        self.run_day()
+        from urllib.parse import unquote
+        pages = list(self.synopsis.rglob("readme.md"))
+        self.assertEqual(len(pages), 11)
+        for page in pages:
+            targets = re.findall(r'\]\(([^)]+)\)|src="([^"]+)"', page.read_text())
+            self.assertGreaterEqual(len(targets), 2)
+            for target in filter(lambda t: not t.startswith("http"), (a or b for a, b in targets)):
+                self.assertTrue((page.parent / unquote(target)).is_file(), target)
+
+    def test_large_day_is_split_and_a_declined_show_is_isolated(self):
+        self.config["part_chars"] = 60
+        for n in range(6):
+            self.add(f"{n}.srt", SRT.replace("42", "badword" if n == 3 else str(n)))
+        self.assertEqual(self.run_day(), 0)
+        notes = [c for c in FakeAPI.calls if "Take notes" in str(c["messages"][0])]
+        self.assertTrue(all("tools" not in c for c in notes))
+        alone = [c for c in notes if "badword" in str(c) and str(c).count(".srt ===") == 1]
+        self.assertEqual(len(alone), 1)
+
+    def test_failed_push_keeps_everything_and_rerun_costs_nothing(self):
+        self.add("a.srt")
+        self.config["remote"] = str(self.root / "missing.git")
+        with self.assertRaises(RuntimeError):
+            self.run_day()
+        self.assertTrue((self.day / "a.srt").exists())
+        paid = len(FakeAPI.calls)
+        self.config["remote"] = str(self.remote)
+        self.assertEqual(self.run_day(), 0)
+        self.assertEqual(len(FakeAPI.calls), paid)
+
+    def test_missing_file_fails_without_deleting(self):
+        self.add("a.srt")
+        FakeAPI.mode = "no files"
+        with self.assertRaises(ds.Unfinished):
+            self.run_day()
+        self.assertTrue((self.day / "a.srt").exists())
+
+    def test_second_delivery_adds_a_commit_and_other_days_stay(self):
+        self.add("a.srt")
+        self.run_day()
+        self.add("late.srt", SRT.replace("42", "43"))
+        with mock.patch.object(ds, "CONTACT_URL", "https://example.com"):  # any changed output
+            self.run_day()
+        branch = ds.branch_name(DATE)
+        self.assertEqual(self.pushed("rev-list", "--count", branch).strip(), "2")
+        self.assertEqual(self.run_day(), 1)  # nothing left to do
+
+    def test_waits_for_files_that_arrive_late(self):
+        timer = threading.Timer(1.5, self.add, ["late.srt"])
+        timer.start()
+        self.assertEqual(self.run_day(wait=True), 0)
+
+    def test_gives_up_when_nothing_arrives(self):
+        self.config["max_wait_seconds"] = 1
+        with self.assertRaises(RuntimeError):
+            self.run_day(wait=True)
+
+    def test_long_transcript_is_split_without_loss(self):
+        parts = ds.make_parts([("a", "x" * 250), ("b", "y" * 40)], 100)
+        self.assertTrue(all(sum(len(t) for _, t in p) <= 100 for p in parts))
+        self.assertEqual(sum(len(t) for p in parts for _, t in p), 290)
+
+
+if __name__ == "__main__":
+    unittest.main()
