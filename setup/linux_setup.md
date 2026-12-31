@@ -56,7 +56,7 @@ It prints the link to the new branch. **The `.srt` files in that folder are dele
    parts of under 100,000 tokens, has Claude take notes on each part, and sends the notes with
    the synopsis prompt. Haiku 5.5 costs 5 times more per token in prompts above that size.
 4. Unpacks the returned zip into the category folders, then sends the zip back for the overall readme.
-5. Adds the logo and links, and pushes to a branch such as `December-31-Thursday-2026`. Earlier
+5. Puts the logo, the date and the links at the top of each page, and pushes to a branch such as `December-31-Thursday-2026`. Earlier
    branches and `main` are left alone. It then updates the `gh-pages` branch, which always holds
    the newest day for the website.
 6. After GitHub confirms the push, deletes the `.srt` files it used and its temporary files.

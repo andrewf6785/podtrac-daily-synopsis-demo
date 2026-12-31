@@ -350,25 +350,31 @@ def make_synopses(claude, shows, work, config):
 
 # --------------------------------------------------------------------- output
 
+# Pages ignores a readme that has a title block, as ours do, unless told otherwise.
+PAGES_CONFIG = "title: Podtrac Daily Synopsis\nreadme_index:\n  with_frontmatter: true\n"
 PAGES = ["podtrac_logo.png", "readme.md", *(f"{name}/readme.md" for name in CATEGORIES)]
 
 
-def write_synopsis(root, categories, overall, web=False):
+def write_synopsis(root, date, categories, overall, web=False):
     """Write the 11 pages. `web` is the GitHub Pages copy, where each folder is a page."""
     page = "" if web else "readme.md"
 
-    def body(text):  # Pages would run {{ }} and {% %} in the text as template code
-        return re.sub(r"\{(?=[{%])", "&#123;", text) if web else text
+    def write(path, title, logo, links, text, end=""):
+        if web:  # Pages would run {{ }} and {% %} in the text as template code
+            text = re.sub(r"\{(?=[{%])", "&#123;", text)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            (f"---\ntitle: {title}\n---\n\n" if web else "")
+            + f'<img src="{logo}" alt="Podtrac" width="100%">\n\n'
+            f"**{date:%A, %B} {date.day}, {date.year}**\n\n{links}\n\n---\n\n{text}\n{end}",
+            encoding="utf-8")
 
     for name, text in categories.items():
-        (root / name).mkdir(parents=True, exist_ok=True)
-        (root / name / "readme.md").write_text(
-            f'{body(text)}\n\n---\n\n<img src="../podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
-            f"[Back to the main synopsis](../{page})\n", encoding="utf-8")
-    links = "\n".join(f"- [{name}]({quote(name)}/{page})" for name in CATEGORIES)
-    (root / "readme.md").write_text(
-        f'{body(overall)}\n\n---\n\n<img src="podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
-        f"{links}\n\n[contact us]({CONTACT_URL})\n", encoding="utf-8")
+        write(root / name / "readme.md", name, "../podtrac_logo.png",
+              f"[Back to the main synopsis](../{page})", text)
+    write(root / "readme.md", "Overall synopsis", "podtrac_logo.png",
+          "\n".join(f"- [{name}]({quote(name)}/{page})" for name in CATEGORIES),
+          overall, f"\n---\n\n[contact us]({CONTACT_URL})\n")
     shutil.copyfile(LOGO, root / "podtrac_logo.png")
 
 
@@ -407,13 +413,14 @@ def push(root, files, work, branch, message, config):
         raise RuntimeError("GitHub does not show the new commit; keeping the transcripts")
 
 
-def publish(synopsis, work, categories, overall, branch, config):
+def publish(synopsis, work, date, categories, overall, config):
+    branch = branch_name(date)
     message = f"Daily synopsis for {branch}"
     push(synopsis.parent, [f"synopsis/{page}" for page in PAGES], work, branch, message, config)
     if config["pages_branch"]:
         site = work / "site"
-        write_synopsis(site, categories, overall, web=True)
-        (site / "_config.yml").write_text("title: Podtrac Daily Synopsis\n")
+        write_synopsis(site, date, categories, overall, web=True)
+        (site / "_config.yml").write_text(PAGES_CONFIG)
         push(site, ["_config.yml", *PAGES], work, config["pages_branch"], message, config)
 
 
@@ -448,7 +455,7 @@ def run(date, config, wait=True):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if wait:
             wait_for_transcripts(day, config["settle_seconds"], config["max_wait_seconds"])
-        return process(day, synopsis, work, branch_name(date), config)
+        return process(day, synopsis, work, date, config)
     except BlockingIOError:
         log("Another run is still working")
         return 1
@@ -456,7 +463,7 @@ def run(date, config, wait=True):
         os.close(lock)
 
 
-def process(day, synopsis, work, branch, config):
+def process(day, synopsis, work, date, config):
     seen, shows = find_transcripts(day), []
     for path in seen:
         text = clean_srt(path.read_bytes())
@@ -472,12 +479,12 @@ def process(day, synopsis, work, branch, config):
     work.mkdir(exist_ok=True)
     (work / "combined.srt").write_text(render(shows), encoding="utf-8")
     categories, overall, skipped = make_synopses(Claude(config), shows, work, config)
-    write_synopsis(synopsis, categories, overall)
-    publish(synopsis, work, categories, overall, branch, config)
+    write_synopsis(synopsis, date, categories, overall)
+    publish(synopsis, work, date, categories, overall, config)
     clean_up(work, seen)
     if skipped:
         log(f"{len(skipped)} shows were left out: {', '.join(skipped)}")
-    log(f"Done: https://github.com/{config['repo']}/tree/{branch}/synopsis")
+    log(f"Done: https://github.com/{config['repo']}/tree/{branch_name(date)}/synopsis")
     return 0
 
 
