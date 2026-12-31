@@ -1,9 +1,13 @@
-# Entertainment, celebrity and gossip
+<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
-Two shows carry this category. **Strictly Anonymous Podcast** is the most direct example: host Kathy interviewed Elizabeth about a non-monogamous relationship with her former boss, covering her marriage history, religious upbringing, her mother's reaction, and her views on sexuality, including a shared consideration of sex work (illegal in the UK). The show also discussed possible Patreon photos. **Who Smarted** was promotional, pitching live-show tickets and the book *Game of Pets* by Aaron Blabey. Both are personal-revelation and promotion formats rather than industry news. Celebrity content is otherwise thin; the political-awards show's comments on public figures sit under Politics.
+**Thursday, December 31, 2026**
+
+[Back to the main synopsis](../readme.md)
 
 ---
 
-<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
+# Entertainment, celebrity and gossip
 
-[Back to the main synopsis](../readme.md)
+**Strictly Anonymous Podcast** dealt most directly with this category. Host Kathy interviewed a 30-year-old woman about a non-monogamous relationship that began when her partner was her boss and included a swingers' club on a first date. The conversation moved through past cheating, a failed marriage, and a sexual-assault experience that shaped her wariness of male bosses, and it touched on plans to explore sex work, which is illegal in the UK. The show repeatedly promoted its Patreon for extra content.
+
+**Yours Truly, Johnny Dollar (Sarah Deering case)** used a silent-film star and her Hollywood circle, including an actor and an agent photographed with her, as the basis of its plot, so fame and industry gossip drive the story there.

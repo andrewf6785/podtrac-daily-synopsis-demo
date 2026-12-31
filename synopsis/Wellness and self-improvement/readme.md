@@ -1,14 +1,15 @@
-# Wellness and self-improvement
+<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
-Two shows fit this category.
+**Thursday, December 31, 2026**
 
-- **Relationship advice show (file 7e641fa0-us-lax_day0, hosted by Nick Viall, not named in the audio)** took three listener calls. Amelia, 28, asked how to trust a new healthy relationship after past cheating partners; Viall urged her to stop apologising for reasonable upset, stop living in fear, and treat a flirtation as a coaching issue rather than a breakup. Chloe, 40, was advised to stop bailing out and financially supporting her 20-year-old daughter, who married a foreign partner for a green card in secret, and to let her face consequences. Nicole, 42, was told her friends-with-benefits arrangement was a "band-aid" for loneliness, and to have a direct conversation and weigh the effect on her two children.
-- **Catechism in a Year** (Father Mike Schmitz, Day 362) explored prayer and daily life: asking God for needs, trust like a child's, and "pray as if everything depended on God, work as if everything depended on you." It tied the petition "Give us this day our daily bread" to responsibility toward the hungry and to the Eucharist, and urged non-Catholic listeners to consider the Church.
-
-Common themes are boundaries, honest conversations, and balancing personal responsibility with trust.
+[Back to the main synopsis](../readme.md)
 
 ---
 
-<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
+# Wellness and self-improvement
 
-[Back to the main synopsis](../readme.md)
+**Relationship advice call-in show** featured three callers. The host's advice was consistent: set boundaries, stop over-apologising, and act like the prize. Callers covered a nine-month relationship with a partner whose past included infidelity, a 40-year-old mother supporting a daughter who married without telling her, and a 42-year-old in a three-year friends-with-benefits arrangement that affected her parenting and mood. The host recommended confidence, couples therapy where withdrawal persisted, letting adults own their mistakes, and ending dependency-like arrangements cleanly.
+
+**Catechism in a Year** looked at the petition "Give us this day our daily bread." Father Mike Schmitz stressed trusting God like a child while still working, meeting others' material and spiritual hunger, and the Eucharist as the deepest meaning of "daily."
+
+**Who Smarted Live** presented a live kids' episode on how bones break, with audience questions.

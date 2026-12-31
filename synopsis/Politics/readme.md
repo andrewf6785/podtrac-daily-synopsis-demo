@@ -1,11 +1,13 @@
-# Politics
+<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
-Political content comes from two shows. **The Rest is Politics: US (2026 Awards Edition)** looked back at the year, with Anthony Scaramucci and Katty Kay arguing over the biggest comeback (voters rejecting Trump-aligned candidates, and a Democratic recovery), the most corrupt moment (Donald Trump Jr.'s wedding and the G20 at Trump's Doral resort), the defining issue (the Iran war that began Feb. 28 and oil prices, versus interest rates), and the best and worst campaign ads. Worst figure and worst executive order (the "Gulf of America" renaming) drew broad agreement. The 2028 Democratic field, including James Talarico, also came up.
+**Thursday, December 31, 2026**
 
-In **Marketplace**, Amy Scott and Bruce Usher discussed a proposed Labor Department rule that would discourage 401(k) managers from offering ESG funds. Usher called the rule political, argued the strategy is mainstream under new names, and described a shift from "greenwashing" to "green hushing."
+[Back to the main synopsis](../readme.md)
 
 ---
 
-<img src="../podtrac_logo.png" alt="Podtrac" width="100%">
+# Politics
 
-[Back to the main synopsis](../readme.md)
+**The Rest is Politics: US, 2026 Awards Edition** looked back on the year in American politics through playful awards. Hosts Anthony Scaramucci and Katty Kay named a political comeback (the American electorate rejecting Trump-aligned figures, and a Democratic mood that has lifted ahead of open 2028 primaries), the most corrupt moment (Donald Trump Jr.'s wedding imagery and a G20 held at Trump's Doral resort), and the defining issue (the Iran war and its oil and price shocks, versus interest rates and tariffs). Campaign ads were judged on tone, with Abdul El-Sayed's Taylor Swift-themed Medicare for All ad praised and ads from Vivek Ramaswamy and Steve Hilton criticised. Pope Leo and James Talarico were named as standouts, while Trump was the "worst politician," with Elon Musk's midterm spending and the "Gulf of America" renaming also singled out.
+
+**Marketplace** (in the same set) covered a Labor Department proposal discouraging 401(k) managers from offering ESG funds. Bruce Usher argued the rule is political rather than practical, and described "green hushing," where firms talk less about sustainability while most S&P 500 companies still publish reports.
