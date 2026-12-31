@@ -20,7 +20,7 @@ user that will own the nightly job. That user must be able to write to `/podcast
    gh auth login --hostname github.com --git-protocol https
    ```
 
-2. Clone the setup. Name the `main` branch, because the default branch changes every day.
+2. Clone the setup. Naming `main` keeps the daily branches out of the copy.
 
    ```bash
    gh repo clone andrewf6785/podtrac-daily-synopsis-demo ~/podtrac-daily-synopsis -- --branch main --single-branch
@@ -57,8 +57,8 @@ It prints the link to the new branch. **The `.srt` files in that folder are dele
    the synopsis prompt. Haiku 5.5 costs 5 times more per token in prompts above that size.
 4. Unpacks the returned zip into the category folders, then sends the zip back for the overall readme.
 5. Adds the logo and links, and pushes to a branch such as `December-31-Thursday-2026`. Earlier
-   branches are left alone. The new branch becomes the repository's default if the GitHub account
-   is an admin of it.
+   branches and `main` are left alone. It then updates the `gh-pages` branch, which always holds
+   the newest day for the website.
 6. After GitHub confirms the push, deletes the `.srt` files it used and its temporary files.
 
 ```
@@ -72,6 +72,18 @@ It prints the link to the new branch. **The `.srt` files in that folder are dele
 ```
 
 Nothing else in `/podcasts` is touched.
+
+## GitHub Pages
+
+The website shows the newest day at <https://andrewf6785.github.io/podtrac-daily-synopsis-demo/>.
+Turn it on once, after the first run has created the `gh-pages` branch:
+
+1. Make the repository public: **Settings > General > Danger Zone > Change visibility**.
+2. Open **Settings > Pages**. Under **Build and deployment**, set **Source** to
+   **Deploy from a branch**, **Branch** to `gh-pages` and the folder to `/ (root)`, then **Save**.
+
+Each nightly push rebuilds the site by itself. Earlier days stay in their dated branches, not on
+the website. To turn the copy off, add `"pages_branch": ""` to the settings file described below.
 
 ## Keeping it running
 

@@ -52,7 +52,7 @@ DEFAULTS = {
     "parallel_requests": 8,
     "settle_seconds": 300,         # start once no .srt has arrived or changed for this long
     "max_wait_seconds": 10_800,    # give up if nothing usable has arrived by then
-    "set_default_branch": True,    # make the newest day the repo's default branch
+    "pages_branch": "gh-pages",    # GitHub Pages copy of the newest day; "" turns it off
     "git_name": "Podtrac Daily Synopsis",
     "git_email": "podtrac-synopsis@users.noreply.github.com",
 }
@@ -350,15 +350,24 @@ def make_synopses(claude, shows, work, config):
 
 # --------------------------------------------------------------------- output
 
-def write_synopsis(root, categories, overall):
+PAGES = ["podtrac_logo.png", "readme.md", *(f"{name}/readme.md" for name in CATEGORIES)]
+
+
+def write_synopsis(root, categories, overall, web=False):
+    """Write the 11 pages. `web` is the GitHub Pages copy, where each folder is a page."""
+    page = "" if web else "readme.md"
+
+    def body(text):  # Pages would run {{ }} and {% %} in the text as template code
+        return re.sub(r"\{(?=[{%])", "&#123;", text) if web else text
+
     for name, text in categories.items():
         (root / name).mkdir(parents=True, exist_ok=True)
         (root / name / "readme.md").write_text(
-            f'{text}\n\n---\n\n<img src="../podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
-            "[Back to the main synopsis](../readme.md)\n", encoding="utf-8")
-    links = "\n".join(f"- [{name}]({quote(name)}/readme.md)" for name in CATEGORIES)
+            f'{body(text)}\n\n---\n\n<img src="../podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
+            f"[Back to the main synopsis](../{page})\n", encoding="utf-8")
+    links = "\n".join(f"- [{name}]({quote(name)}/{page})" for name in CATEGORIES)
     (root / "readme.md").write_text(
-        f'{overall}\n\n---\n\n<img src="podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
+        f'{body(overall)}\n\n---\n\n<img src="podtrac_logo.png" alt="Podtrac" width="100%">\n\n'
         f"{links}\n\n[contact us]({CONTACT_URL})\n", encoding="utf-8")
     shutil.copyfile(LOGO, root / "podtrac_logo.png")
 
@@ -367,9 +376,9 @@ def branch_name(date):
     return f"{date:%B}-{date.day}-{date:%A}-{date.year}"
 
 
-def push(synopsis, work, branch, config):
-    """Commit the finished synopsis to its own branch. The git data itself lives in .work."""
-    env = {**os.environ, "GIT_DIR": str(work / "git"), "GIT_WORK_TREE": str(synopsis.parent),
+def push(root, files, work, branch, message, config):
+    """Commit `files`, which are relative to `root`, to `branch`. The git data lives in .work."""
+    env = {**os.environ, "GIT_DIR": str(work / "git"), "GIT_WORK_TREE": str(root),
            "GIT_TERMINAL_PROMPT": "0"}
     remote = config.get("remote") or f"https://github.com/{config['repo']}.git"
 
@@ -378,7 +387,7 @@ def push(synopsis, work, branch, config):
             ["git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
              "-c", f"user.name={config['git_name']}", "-c", f"user.email={config['git_email']}",
              "-c", "commit.gpgsign=false", *args],
-            cwd=synopsis.parent, env=env, text=True, capture_output=True)
+            cwd=root, env=env, text=True, capture_output=True)
         if check and done.returncode:
             raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip()}")
         return done
@@ -386,24 +395,26 @@ def push(synopsis, work, branch, config):
     shutil.rmtree(work / "git", ignore_errors=True)
     git("init", "-q", "-b", branch)
     ref = f"refs/heads/{branch}"
-    if git("ls-remote", remote, ref).stdout.strip():  # second run for this day: add to it
+    if git("ls-remote", remote, ref).stdout.strip():  # the branch exists: add to it
         git("fetch", "-q", "--depth", "1", remote, ref)
         git("update-ref", "HEAD", "FETCH_HEAD")
-    pages = ["podtrac_logo.png", "readme.md", *(f"{name}/readme.md" for name in CATEGORIES)]
-    git("add", "-f", "--", *(f"synopsis/{page}" for page in pages))
+    git("add", "-f", "--", *files)
     if git("diff", "--cached", "--quiet", check=False).returncode:
-        git("commit", "-q", "-m", f"Daily synopsis for {branch}")
+        git("commit", "-q", "-m", message)
     git("push", "-q", remote, f"HEAD:{ref}")
     local = git("rev-parse", "HEAD").stdout.strip()
     if git("ls-remote", remote, ref).stdout.split()[:1] != [local]:
         raise RuntimeError("GitHub does not show the new commit; keeping the transcripts")
 
-    if config["set_default_branch"] and not config.get("remote"):
-        done = subprocess.run(["gh", "api", "-X", "PATCH", f"repos/{config['repo']}",
-                               "-f", f"default_branch={branch}", "--silent"],
-                              text=True, capture_output=True)
-        if done.returncode:
-            log(f"Pushed, but could not make {branch} the default branch: {done.stderr.strip()}")
+
+def publish(synopsis, work, categories, overall, branch, config):
+    message = f"Daily synopsis for {branch}"
+    push(synopsis.parent, [f"synopsis/{page}" for page in PAGES], work, branch, message, config)
+    if config["pages_branch"]:
+        site = work / "site"
+        write_synopsis(site, categories, overall, web=True)
+        (site / "_config.yml").write_text("title: Podtrac Daily Synopsis\n")
+        push(site, ["_config.yml", *PAGES], work, config["pages_branch"], message, config)
 
 
 def clean_up(work, seen):
@@ -462,7 +473,7 @@ def process(day, synopsis, work, branch, config):
     (work / "combined.srt").write_text(render(shows), encoding="utf-8")
     categories, overall, skipped = make_synopses(Claude(config), shows, work, config)
     write_synopsis(synopsis, categories, overall)
-    push(synopsis, work, branch, config)
+    publish(synopsis, work, categories, overall, branch, config)
     clean_up(work, seen)
     if skipped:
         log(f"{len(skipped)} shows were left out: {', '.join(skipped)}")

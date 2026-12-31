@@ -163,6 +163,16 @@ class DailyRun(unittest.TestCase):
             for target in filter(lambda t: not t.startswith("http"), (a or b for a, b in targets)):
                 self.assertTrue((page.parent / unquote(target)).is_file(), target)
 
+    def test_pages_branch_holds_the_newest_day(self):
+        self.add("a.srt")
+        self.run_day()
+        files = self.pushed("ls-tree", "-r", "--name-only", "gh-pages").splitlines()
+        self.assertEqual(set(files), {"_config.yml", *ds.PAGES})
+        home = self.pushed("show", "gh-pages:readme.md")
+        self.assertIn("(True%20Crime/)", home)
+        self.assertNotIn("readme.md", home)
+        self.assertIn("(True%20Crime/readme.md)", (self.synopsis / "readme.md").read_text())
+
     def test_large_day_is_split_and_a_declined_show_is_isolated(self):
         self.config["part_chars"] = 60
         for n in range(6):
