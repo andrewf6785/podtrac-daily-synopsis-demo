@@ -1,4 +1,5 @@
-"""Offline tests: the real SDK talks to a fake API on localhost, git to a local bare repo.
+"""Offline tests: the real SDK talks to a fake API on localhost, git to a local bare repo,
+and the real rclone to a "onedrive:" remote that is really a local folder.
 
 Run with: .venv/bin/python -m unittest -v   (from the setup folder)
 """
@@ -98,7 +99,8 @@ class DailyRun(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.day = self.root / "podcasts" / f"srt_today_{DATE}"
-        self.day.mkdir(parents=True)
+        self.cloud = self.root / "cloud" / self.day.name
+        self.day.parent.mkdir()
         (self.root / "podcasts" / "state.db").write_text("keep")
         self.remote = self.root / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", self.remote], check=True)
@@ -109,7 +111,10 @@ class DailyRun(unittest.TestCase):
         FakeAPI.calls, FakeAPI.mode = [], ""
         for patch in (
             mock.patch.dict(os.environ, {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}",
-                                         "ANTHROPIC_API_KEY": "test", "NO_PROXY": "127.0.0.1"}),
+                                         "ANTHROPIC_API_KEY": "test", "NO_PROXY": "127.0.0.1",
+                                         "RCLONE_CONFIG": str(self.root / "rclone.conf"),
+                                         "RCLONE_CONFIG_ONEDRIVE_TYPE": "alias",
+                                         "RCLONE_CONFIG_ONEDRIVE_REMOTE": str(self.root / "cloud")}),
             mock.patch.object(ds, "CONFIG_DIR", self.root / "config"),
         ):
             patch.start()
@@ -119,7 +124,7 @@ class DailyRun(unittest.TestCase):
         self.synopsis = self.root / "podcasts" / "synopsis"
 
     def add(self, name, text=SRT):
-        path = self.day / name
+        path = self.cloud / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
@@ -135,7 +140,10 @@ class DailyRun(unittest.TestCase):
         self.add("nested/b.SRT")
         self.add("nested/notes.txt")
         self.assertEqual(self.run_day(), 0)
-        self.assertEqual([p.name for p in self.day.rglob("*")], ["nested", "notes.txt"])
+        self.assertTrue(self.day.is_dir())
+        self.assertEqual([p for p in self.day.rglob("*") if p.is_file()], [])
+        self.assertEqual({p.name for p in self.cloud.rglob("*") if p.is_file()},
+                         {"a.srt", "b.SRT", "notes.txt"})  # the cloud is never changed
         self.assertEqual({p.name for p in self.synopsis.iterdir()},
                          {*ds.CATEGORIES, "readme.md", "podtrac_logo.png"})
         self.assertTrue((self.root / "podcasts" / "state.db").exists())
@@ -220,12 +228,44 @@ class DailyRun(unittest.TestCase):
             self.run_day()
         branch = ds.branch_name(DATE)
         self.assertEqual(self.pushed("rev-list", "--count", branch).strip(), "2")
-        self.assertEqual(self.run_day(), 1)  # nothing left to do
 
     def test_waits_for_files_that_arrive_late(self):
         timer = threading.Timer(1.5, self.add, ["late.srt"])
         timer.start()
         self.assertEqual(self.run_day(wait=True), 0)
+        self.assertIn("late.srt", str(FakeAPI.calls[0]["messages"]))
+
+    def test_same_file_name_from_two_servers(self):
+        self.add("server1/show.srt")
+        self.add("server2/show.srt", SRT.replace("42", "43"))
+        self.assertEqual(self.run_day(), 0)
+        sent = FakeAPI.calls[0]["messages"][0]["content"]
+        self.assertIn("server1/show.srt", sent)
+        self.assertIn("server2/show.srt", sent)
+
+    def test_nightly_run_without_rclone_or_sign_in_says_what_to_do(self):
+        ds.ensure_cloud(self.config, ask=False)
+        with self.assertRaisesRegex(RuntimeError, "--cloud"):
+            ds.ensure_cloud({**self.config, "cloud": "other:"}, ask=False)
+        with mock.patch.dict(os.environ, {"PATH": ""}), self.assertRaisesRegex(RuntimeError, "install.sh"):
+            ds.ensure_cloud(self.config, ask=False)
+
+    def test_sign_in_is_offered_when_a_person_is_there(self):
+        with mock.patch("builtins.input") as asked:
+            (self.root / "cloud").mkdir()
+            ds.ensure_cloud(self.config, ask=True)
+            asked.assert_not_called()
+            real, commands = subprocess.run, []
+            def fake(command, **options):
+                if command[1] == "config":
+                    commands.append(command)
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                return real(command, **options)
+            with mock.patch.object(subprocess, "run", fake), self.assertRaises(RuntimeError):
+                ds.ensure_cloud({**self.config, "cloud": "other:"}, ask=True)
+        asked.assert_called_once()
+        self.assertEqual([c[1:4] for c in commands],
+                         [["config", "create", "other"], ["config", "reconnect", "other:"]])
 
     def test_gives_up_when_nothing_arrives(self):
         self.config["max_wait_seconds"] = 1

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Turn one day of podcast transcripts into a category synopsis and push it to GitHub.
 
-All work happens in <podcasts_dir>/synopsis. The day's srt_today_YYYY-MM-DD folder next to
-it is only read, and its .srt files are deleted once GitHub has confirmed the push; the
-folder itself stays. Until then every finished API result is kept in synopsis/.work, so a
-failed run can be repeated without paying for the same work twice.
+Several servers upload their transcripts to srt_today_YYYY-MM-DD in cloud storage. rclone
+copies that folder to the same name in <podcasts_dir>; nothing in the cloud is ever changed.
+All work happens in <podcasts_dir>/synopsis. The local .srt copies are deleted once GitHub
+has confirmed the push. Until then every finished API result is kept in synopsis/.work, so
+a failed run can be repeated without paying for the same work twice.
 """
 import argparse
 import datetime as dt
@@ -43,6 +44,7 @@ CATEGORIES = [
 
 DEFAULTS = {
     "podcasts_dir": "/podcasts",
+    "cloud": "onedrive:",          # rclone remote, plus a folder if not at its top level
     "repo": "",                    # owner/name, asked for by install.sh
     "model": "claude-haiku-5-5",
     "effort": "low",
@@ -50,7 +52,7 @@ DEFAULTS = {
     # 270,000 characters of English is about 90K tokens at most.
     "part_chars": 270_000,
     "parallel_requests": 8,
-    "settle_seconds": 300,         # start once no .srt has arrived or changed for this long
+    "settle_seconds": 300,         # start once the cloud has had no new .srt for this long
     "max_wait_seconds": 10_800,    # give up if nothing usable has arrived by then
     "pages_branch": "gh-pages",    # GitHub Pages copy of the newest day; "" turns it off
     "git_name": "Podtrac Daily Synopsis",
@@ -114,6 +116,60 @@ def log(message):
     print(f"{dt.datetime.now():%H:%M:%S} {message}", flush=True)
 
 
+# -------------------------------------------------------------- cloud storage
+
+def rclone(*args):
+    return subprocess.run(["rclone", *args], text=True, capture_output=True, stdin=subprocess.DEVNULL)
+
+
+def last_line(done):
+    line = (done.stderr.strip().splitlines() or [f"exit code {done.returncode}"])[-1]
+    return re.sub(r"^\S+ \S+ [A-Z]+\s*: ", "", line)  # without rclone's own time stamp
+
+
+def ensure_cloud(config, ask):
+    """Check rclone and its sign-in. With `ask`, a person is there to sign in if needed."""
+    cloud = config["cloud"]
+    remote = cloud.split(":")[0] + ":"
+    if not shutil.which("rclone"):
+        raise RuntimeError("rclone is not installed. Run setup/install.sh")
+    exists = remote in rclone("listremotes").stdout.split()
+    if not ask:
+        if not exists:
+            raise RuntimeError(f"rclone has no remote called {remote[:-1]}. {sign_in_help()}")
+        return  # any other fault shows up, and is retried, when pulling
+
+    done = rclone("lsf", cloud, "--max-depth", "1", "--dirs-only")
+    if done.returncode == 0:
+        return
+    log(f"rclone cannot read {cloud} ({last_line(done)})")
+    input("Press Enter to sign in to cloud storage, or Ctrl+C to stop: ")
+    if not exists:  # this only registers the name; the sign-in itself is the next step
+        rclone("config", "create", remote[:-1], "onedrive", "--non-interactive")
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        print("This server has no browser, so answer n to the first question.\n", flush=True)
+    subprocess.run(["rclone", "config", "reconnect", remote])
+    done = rclone("lsf", cloud, "--max-depth", "1", "--dirs-only")
+    if done.returncode:
+        raise RuntimeError(f"rclone still cannot read {cloud} ({last_line(done)})")
+
+
+def sign_in_help():
+    return f"Sign in with: {sys.executable} {Path(__file__).resolve()} --cloud"
+
+
+def pull(day, config):
+    """Copy new and changed .srt files down. `copy` never deletes or uploads anything."""
+    cloud = config["cloud"]
+    source = f"{cloud}{'' if cloud.endswith((':', '/')) else '/'}{day.name}"
+    done = rclone("copy", source, str(day), "--include", "*.srt", "--ignore-case",
+                  "--transfers", "8", "--retries", "2", "--log-level", "ERROR")
+    if done.returncode == 3:
+        raise RuntimeError(f"{source} does not exist yet")
+    if done.returncode:
+        raise RuntimeError(f"could not pull {source}: {last_line(done)}. {sign_in_help()}")
+
+
 # ---------------------------------------------------------------- transcripts
 
 CUE = re.compile(r"^\s*\d+[ \t]*\n[ \t]*\d+:\d\d:\d\d[,.]\d+[ \t]*-->.*\n?", re.M)
@@ -138,19 +194,27 @@ def find_transcripts(day):
     return dict(sorted(found.items()))
 
 
-def wait_for_transcripts(day, settle, limit):
-    """The folder fills at the same moment the run starts, so wait until it stops changing."""
-    log(f"Waiting for transcripts in {day}")
+def wait_for_transcripts(pull, day, settle, limit):
+    """Pull now, then keep pulling until the other servers have stopped adding files."""
     deadline = time.monotonic() + limit
-    last, since = {}, time.monotonic()
-    while time.monotonic() < deadline:
+    last, since, problem = {}, time.monotonic(), None
+    while True:
+        try:
+            pull()
+            problem = None
+        except RuntimeError as error:  # a network fault must not cost the whole night
+            problem, since = error, time.monotonic()
+            log(f"  {error}")
         now = find_transcripts(day)
         if now != last:
+            log(f"  {len(now)} transcripts so far")
             last, since = now, time.monotonic()
-        elif now and time.monotonic() - since >= settle:
+        elif now and not problem and time.monotonic() - since >= settle:
             return
-        time.sleep(min(30, max(settle, 1)))
-    raise RuntimeError("no transcripts arrived" if not last else "transcripts are still arriving")
+        if time.monotonic() >= deadline:
+            raise RuntimeError(problem or ("transcripts are still arriving" if last
+                                           else "no transcripts in cloud storage"))
+        time.sleep(min(60, max(settle, 1)))
 
 
 def make_parts(shows, limit):
@@ -455,14 +519,19 @@ def run(date, config, wait=True):
     for path in (day, synopsis, work):
         if path.is_symlink():
             raise RuntimeError(f"{path} is a link; refusing to follow it")
+    day.mkdir(parents=True, exist_ok=True)
     for name in CATEGORIES:
         (synopsis / name).mkdir(parents=True, exist_ok=True)
 
     lock = os.open(synopsis, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if wait:
-            wait_for_transcripts(day, config["settle_seconds"], config["max_wait_seconds"])
+        log(f"Pulling {day.name} from {config['cloud']}")
+        if not wait:
+            pull(day, config)
+        else:
+            wait_for_transcripts(lambda: pull(day, config), day, config["settle_seconds"],
+                                 config["max_wait_seconds"])
         return process(day, synopsis, work, date, config)
     except BlockingIOError:
         log("Another run is still working")
@@ -498,15 +567,21 @@ def process(day, synopsis, work, date, config):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today() - dt.timedelta(days=1),
-                        help="day to process, YYYY-MM-DD (default: yesterday, the day that ends at midnight)")
+    parser.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today(),
+                        help="day to process, YYYY-MM-DD (default: today)")
     parser.add_argument("--now", action="store_true",
-                        help="start at once instead of waiting for files to stop arriving")
+                        help="pull once and start, instead of waiting for files to stop arriving")
+    parser.add_argument("--cloud", action="store_true",
+                        help="only check rclone, and sign in to cloud storage if needed")
     parser.add_argument("--check", action="store_true",
                         help="only test the Claude sign-in; free, processes nothing")
     args = parser.parse_args()
     config_file = CONFIG_DIR / "config.json"
     config = {**DEFAULTS, **(json.loads(config_file.read_text()) if config_file.exists() else {})}
+    if args.cloud:
+        ensure_cloud(config, ask=True)
+        log(f"Cloud storage works: {config['cloud']}")
+        return 0
     if args.check:
         Claude(config).check()
         log("Claude sign-in works")
@@ -514,12 +589,13 @@ def main():
     if not config["repo"]:
         log("No repository is set. Run setup/install.sh first.")
         return 1
+    ensure_cloud(config, ask=sys.stdin.isatty())
     return run(args.date, config, wait=not args.now)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as error:
+    except (Exception, KeyboardInterrupt) as error:
         log(f"FAILED: {type(error).__name__}: {error}")
         sys.exit(1)

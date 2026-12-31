@@ -10,7 +10,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 echo "== Packages"
 need=()
-for pair in git:git gh:gh curl:curl crontab:cron; do
+for pair in git:git gh:gh curl:curl crontab:cron unzip:unzip; do
     command -v "${pair%%:*}" >/dev/null || need+=("${pair##*:}")
 done
 python3 -c 'import ensurepip' 2>/dev/null || need+=(python3-venv)
@@ -19,6 +19,13 @@ if ((${#need[@]})); then
     "${sudo[@]}" apt-get update -qq
     "${sudo[@]}" apt-get install -y -qq "${need[@]}"
 fi
+
+echo "== rclone"
+# Ubuntu's own package is often too old for OneDrive, so use rclone's installer.
+command -v rclone >/dev/null || {
+    sudo=(); ((EUID == 0)) || sudo=(sudo)
+    curl -fsSL https://rclone.org/install.sh | "${sudo[@]}" bash
+}
 
 echo "== Anthropic SDK"
 [ -x "$venv/bin/python" ] || python3 -m venv "$venv"
@@ -40,7 +47,7 @@ if [ ! -s "$config" ]; then
         [ "$(gh api "repos/$repo" --jq .permissions.push 2>/dev/null)" = true ] && break
         echo "This GitHub account cannot push to '$repo'. Try again."
     done
-    read -rp "Folder that receives srt_today_YYYY-MM-DD [/podcasts]: " podcasts
+    read -rp "Local folder for the transcripts and the synopsis [/podcasts]: " podcasts
     mkdir -p "$config_dir"
     REPO="$repo" PODCASTS="${podcasts:-/podcasts}" USER_JSON="$(gh api user)" \
         python3 - "$config" <<'PY'
@@ -55,11 +62,26 @@ json.dump({
 PY
 fi
 
+if ! grep -q '"cloud"' "$config"; then
+    read -rp "rclone remote whose top folder holds srt_today_YYYY-MM-DD [onedrive:]: " cloud
+    cloud="${cloud:-onedrive:}"
+    [[ "$cloud" == *:* ]] || cloud="$cloud:"
+    CLOUD="$cloud" python3 - "$config" <<'PY'
+import json, os, sys
+config = json.load(open(sys.argv[1]))
+config["cloud"] = os.environ["CLOUD"]
+json.dump(config, open(sys.argv[1], "w"), indent=2)
+PY
+fi
+
 podcasts="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["podcasts_dir"])' "$config")"
 if [ ! -w "$podcasts" ]; then
     echo "$(id -un) cannot write to $podcasts, where the synopsis folder is created. Fix that and run this again."
     exit 1
 fi
+
+echo "== Cloud storage"
+"$venv/bin/python" "$here/daily_synopsis.py" --cloud
 
 echo "== Claude"
 # The daily job does not see this shell's variables, so test without them.
@@ -70,7 +92,7 @@ if ! check; then
 fi
 
 echo "== Daily schedule"
-job="0 0 * * * PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin nice -n 19 '$venv/bin/python' '$here/daily_synopsis.py' 2>&1 | logger -t podtrac-synopsis"
+job="55 23 * * * PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin nice -n 19 '$venv/bin/python' '$here/daily_synopsis.py' 2>&1 | logger -t podtrac-synopsis"
 { crontab -l 2>/dev/null | grep -v 'podtrac-synopsis$' || true; echo "$job"; } | crontab -
 
-echo "Setup is finished. The synopsis runs every day at 12:00 AM server time ($(date +%Z))."
+echo "Setup is finished. The synopsis runs every day at 11:55 PM server time ($(date +%Z))."

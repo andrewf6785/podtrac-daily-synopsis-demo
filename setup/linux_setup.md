@@ -1,16 +1,17 @@
 # Daily podcast synopsis: Ubuntu setup
 
-Every night at 12:00 AM server time this service reads the day that just ended from
-`/podcasts/srt_today_YYYY-MM-DD`, has Claude Haiku 5.5 (low effort) write a synopsis for
+Every night at 11:55 PM server time this service pulls that day's transcripts from
+`srt_today_YYYY-MM-DD` in cloud storage (OneDrive, through rclone), has Claude Haiku 5.5 (low effort) write a synopsis for
 10 categories plus an overall one, and pushes the result to its own dated branch.
 
 ## Install
 
 You need Ubuntu 22.04 or later, a GitHub account that can push to the repository, and a
-[Claude Console](https://platform.claude.com) account with API credits. Run everything as the
+[Claude Console](https://platform.claude.com) account with API credits, and the OneDrive account
+that all the transcript servers upload to. Run everything as the
 user that will own the nightly job. That user must be able to write to `/podcasts`.
 
-1. Install the GitHub CLI and sign in. The repository is private, so cloning needs this first.
+1. Install the GitHub CLI and sign in.
 
    ```bash
    sudo apt-get update && sudo apt-get install -y gh git
@@ -32,38 +33,68 @@ user that will own the nightly job. That user must be able to write to `/podcast
    ~/podtrac-daily-synopsis/setup/install.sh
    ```
 
-The installer adds any missing packages, the Anthropic SDK (in `setup/.venv`) and the `ant` CLI.
-It asks for the GitHub sign-in if there is none, the repository to push to, the podcasts folder,
-and the Claude sign-in. On a server with no browser it prints a link: open it on any computer
-and paste the code back into the terminal. The answers are saved, so running it again asks only
+The installer adds any missing packages, rclone, the Anthropic SDK (in `setup/.venv`) and the
+`ant` CLI. It asks for the GitHub sign-in if there is none, the repository to push to, the local
+folder, the rclone remote, the OneDrive sign-in and the Claude sign-in. For Claude on a server
+with no browser, it prints a link: open it on any computer and paste the code back. The answers are saved, so running it again asks only
 for what is missing. Last, it schedules the nightly job with cron.
+
+### Signing in to OneDrive on a server with no browser
+
+1. Answer `n` when rclone asks about using a web browser.
+2. On a computer that has a browser and rclone, run the command it shows,
+   `rclone authorize "onedrive"`, and sign in there.
+3. Paste the result back into the server's terminal, then accept the drive it finds.
+
+If rclone already has a working remote on this server, give its name when the installer asks, and
+no sign-in is needed. A name such as `onedrive:transcripts` works if the day folders are not at
+the top level. To check or repeat the sign-in at any time:
+
+```bash
+~/podtrac-daily-synopsis/setup/.venv/bin/python ~/podtrac-daily-synopsis/setup/daily_synopsis.py --cloud
+```
+
+## Uploading from the other servers
+
+Each server puts its `.srt` files in the folder for the day, before 11:55 PM on this server's clock:
+
+```bash
+rclone copy /path/to/srt/files "onedrive:srt_today_$(date +%F)/$(hostname)" --include "*.srt"
+```
+
+The subfolder named after the server is optional. Without it, two servers that upload the same
+file name overwrite each other.
 
 ## First run
 
-Put one or more `.srt` files in `/podcasts/srt_today_YYYY-MM-DD`, then run this with that date:
+Put one or more `.srt` files in `srt_today_YYYY-MM-DD` on OneDrive, then run this with that date:
 
 ```bash
 ~/podtrac-daily-synopsis/setup/.venv/bin/python ~/podtrac-daily-synopsis/setup/daily_synopsis.py --now --date 2026-12-31
 ```
 
-It prints the link to the new branch. **The `.srt` files in that folder are deleted after the push.**
+It prints the link to the new branch. The local copies are deleted after
+the push; the files on OneDrive are not.
 
 ## What happens each night
 
-1. Waits until no `.srt` file has arrived or changed for 5 minutes. Gives up after 3 hours.
+1. At 11:55 PM, copies the day's `.srt` files from OneDrive to the same folder name in `/podcasts`.
+   It then looks for new files every minute, and starts when none have come for 5 minutes. It
+   retries network faults, and gives up after 3 hours. Files uploaded later are not included.
 2. Removes timestamps and combines the transcripts, with each file's name above its text.
 3. If they fit in one request, sends them with the synopsis prompt. If not, splits them into
    parts of under 100,000 tokens, has Claude take notes on each part, and sends the notes with
    the synopsis prompt. Haiku 5.5 costs 5 times more per token in prompts above that size.
 4. Unpacks the returned zip into the category folders, then sends the zip back for the overall readme.
-5. Puts the logo, the date and the links at the top of each page, and pushes to a branch such as `December-31-Thursday-2026`. Earlier
-   branches and `main` are left alone. It then updates the `gh-pages` branch, which always holds
-   the newest day for the website.
-6. After GitHub confirms the push, deletes the `.srt` files it used and its temporary files.
+5. Puts Contact Us, the logo, the date and the links at the top of each page, and pushes to a
+   branch such as `December-31-Thursday-2026`. Earlier branches and `main` are left alone. It then
+   updates the `gh-pages` branch, which always holds the newest day for the website.
+6. After GitHub confirms the push, deletes the local `.srt` copies and its temporary files.
+   It never changes or deletes anything on OneDrive.
 
 ```
 /podcasts/
-├── srt_today_YYYY-MM-DD/     only read, then emptied of .srt files; the folder stays
+├── srt_today_YYYY-MM-DD/     copied from OneDrive, then emptied of .srt files; the folder stays
 └── synopsis/                 created on the first run, overwritten every day
     ├── readme.md
     ├── podtrac_logo.png
@@ -108,15 +139,22 @@ Read the log, including token counts:
 journalctl -t podtrac-synopsis --since yesterday
 ```
 
-**If a run fails**, the transcripts stay where they are. Repeat the day with the first-run command
+**If a run fails**, the local transcripts stay where they are. Repeat the day with the first-run command
 and that day's date. Finished API work is reused, not paid for again.
 
 If Claude declines a transcript, the run continues without it and the log names it.
 
 **Settings** are in `~/.config/podtrac-synopsis/config.json`. The names and defaults are in
-`DEFAULTS` at the top of `daily_synopsis.py`. To change repository, edit `repo` there.
+`DEFAULTS` at the top of `daily_synopsis.py`. To change the repository or
+the rclone remote, edit `repo` or `cloud` there.
 
-**Tests** use a fake API and cost nothing:
+**To update** this service, pull and run the installer again. It asks only for new settings:
+
+```bash
+git -C ~/podtrac-daily-synopsis pull --ff-only && ~/podtrac-daily-synopsis/setup/install.sh
+```
+
+**Tests** use a fake API and a local folder in place of OneDrive, and cost nothing. They need rclone:
 
 ```bash
 cd ~/podtrac-daily-synopsis/setup && .venv/bin/python -m unittest
