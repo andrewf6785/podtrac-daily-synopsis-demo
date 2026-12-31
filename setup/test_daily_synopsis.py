@@ -175,13 +175,13 @@ class DailyRun(unittest.TestCase):
         self.assertNotIn("readme.md", home)
         self.assertIn("(True%20Crime/readme.md)", (self.synopsis / "readme.md").read_text())
 
-    def test_logo_date_and_links_come_before_the_text(self):
+    def test_contact_logo_date_and_links_come_before_the_text(self):
         self.add("a.srt")
         self.run_day()
         for page, link, text in (("readme.md", "- [Comedy]", "# Overall"),
                                  ("Comedy/readme.md", "[Back to the main", "# Comedy")):
             for content in ((self.synopsis / page).read_text(), self.pushed("show", f"gh-pages:{page}")):
-                spots = [content.index(s) for s in ("<img", "**Thursday, December 31, 2026**", link, text)]
+                spots = [content.index(s) for s in (">Contact Us</a>", "<img", "**Thursday, December 31, 2026**", link, text)]
                 self.assertEqual(spots, sorted(spots))
 
     def test_large_day_is_split_and_a_declined_show_is_isolated(self):

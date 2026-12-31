@@ -363,15 +363,18 @@ PAGES = ["podtrac_logo.png", "readme.md", *(f"{name}/readme.md" for name in CATE
 def write_synopsis(root, date, categories, overall, web=False):
     """Write the 11 pages. `web` is the GitHub Pages copy, where each folder is a page."""
     page = "" if web else "readme.md"
+    # The website can pin the link to the corner of the window; GitHub's file view cannot.
+    corner = ' style="position:absolute;top:8px;right:16px;margin:0"' if web else ""
+    contact = f'<p align="right"{corner}><a href="{CONTACT_URL}">Contact Us</a></p>'
 
-    def write(path, title, logo, links, text, end=""):
+    def write(path, title, logo, links, text):
         if web:  # Pages would run {{ }} and {% %} in the text as template code
             text = re.sub(r"\{(?=[{%])", "&#123;", text)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             (f"---\ntitle: {title}\n---\n\n" if web else "")
-            + f'<img src="{logo}" alt="Podtrac" width="100%">\n\n'
-            f"**{date:%A, %B} {date.day}, {date.year}**\n\n{links}\n\n---\n\n{text}\n{end}",
+            + f'{contact}\n\n<img src="{logo}" alt="Podtrac" width="100%">\n\n'
+            f"**{date:%A, %B} {date.day}, {date.year}**\n\n{links}\n\n---\n\n{text}\n",
             encoding="utf-8")
 
     for name, text in categories.items():
@@ -379,7 +382,7 @@ def write_synopsis(root, date, categories, overall, web=False):
               f"[Back to the main synopsis](../{page})", text)
     write(root / "readme.md", "Overall synopsis", "podtrac_logo.png",
           "\n".join(f"- [{name}]({quote(name)}/{page})" for name in CATEGORIES),
-          overall, f"\n---\n\n[contact us]({CONTACT_URL})\n")
+          overall)
     shutil.copyfile(LOGO, root / "podtrac_logo.png")
 
 
