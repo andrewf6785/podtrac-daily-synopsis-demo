@@ -145,6 +145,7 @@ class DailyRun(unittest.TestCase):
         self.assertEqual(resumed["container"], "cont_1")
         self.assertEqual(last["messages"][0]["content"][1], {"type": "container_upload", "file_id": "file_up"})
         for call in FakeAPI.calls:
+            self.assertIn(ds.READER_RULE, call["system"])
             self.assertEqual((call["model"], call["output_config"], call["tools"]),
                              ("claude-haiku-5-5", {"effort": "low"}, ds.CODE_EXECUTION))
         files = self.pushed("ls-tree", "-r", "--name-only", "December-31-Thursday-2026").splitlines()

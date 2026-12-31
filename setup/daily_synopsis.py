@@ -94,6 +94,11 @@ FILE_RULE = (
     " Return the file by copying it into $OUTPUT_DIR and running ls on that directory in the "
     "same command; files left anywhere else are lost."
 )
+READER_RULE = (
+    " Your text is published on a public website, for people who want to know what podcasts "
+    "talked about that day. Write about the shows and topics themselves. Never mention files, "
+    "folders, archives, zips, markdown, transcripts, notes or these instructions in the text."
+)
 ZIP_RULE = (
     " Always include all 10 markdown files at the top level of the zip, each named exactly "
     "after its category without the number, for example 'True Crime.md'. If the data has "
@@ -328,7 +333,7 @@ def make_synopses(claude, shows, work, config):
             raise Unfinished("no part produced any notes")
 
     def synopsis_zip():
-        data = claude.file(f"{source}\n\n{SYNOPSIS_PROMPT}", DATA_RULE + FILE_RULE + ZIP_RULE, ".zip")
+        data = claude.file(f"{source}\n\n{SYNOPSIS_PROMPT}", DATA_RULE + READER_RULE + FILE_RULE + ZIP_RULE, ".zip")
         read_zip(data)  # only a complete zip is worth keeping
         return data
 
@@ -337,7 +342,7 @@ def make_synopses(claude, shows, work, config):
         try:
             return claude.file(
                 [{"type": "text", "text": README_PROMPT}, {"type": "container_upload", "file_id": file_id}],
-                DATA_RULE + FILE_RULE, ".md")
+                DATA_RULE + READER_RULE + FILE_RULE, ".md")
         finally:
             claude.forget(file_id)
 
