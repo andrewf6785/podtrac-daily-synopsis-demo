@@ -1,9 +1,15 @@
-# True Crime
-
-No nonfiction true-crime content appears in the data; the only crime-related material is fictional, covered under Mystery and thriller (the classic *Yours Truly, Johnny Dollar* dramas).
-
+---
+title: True Crime
 ---
 
 <img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
+**Thursday, December 31, 2026**
+
 [Back to the main synopsis](../)
+
+---
+
+# True Crime
+
+No true crime content appeared in the material provided. The crime-related episodes in the set are fictional radio dramas and are covered under Mystery and thriller.

@@ -1,15 +1,17 @@
-# News and information
-
-Three shows carry news content.
-
-- **Here and Now Anytime** (NPR/WBUR) reran its Reverse Course reporting from Alaska. Landslides in Haines and Juneau are prompting early-warning tools from researchers, while insurance is rare. Juneau's Mendenhall glacial lake outburst floods have damaged homes since 2011, with the Army Corps considering a costly tunnel. Paralytic shellfish poisoning from algal blooms is becoming less predictable, threatening oyster farmers.
-- **Marketplace** covered markets (Dow near 50,481, 10-year yield at 5.03%), a strong U.S. dollar after the Cuba strikes, and a record goods trade deficit of nearly $163 billion driven by AI hardware imports. Economists warned the economy is becoming fragile and dependent on one sector. Other segments covered Afghan-owned restaurants in Houston and airline suspensions of Cuba flights.
-- **Cover 3** and **No Laying Up** contain little general news beyond their sports focus.
-
-The dominant theme is economic and environmental fragility: concentrated growth, climate-driven hazards, and reliance on a few industries.
-
+---
+title: News and information
 ---
 
 <img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
+**Thursday, December 31, 2026**
+
 [Back to the main synopsis](../)
+
+---
+
+# News and information
+
+**Here and Now Anytime** ran a reverse-course series on Alaska climate change. Landslides were a major theme: a 2020 landslide in Haines killed two people, and thawing permafrost and rain were said to raise risk, while Juneau has no formal landslide insurance or adopted risk maps. The Tlingit village of Klukwan was described as living with landslides for generations and building a weather station and emergency command system. The show also covered Juneau's glacial floods from the Suicide Basin outburst, Hesco barriers, a proposed Army Corps drain tunnel with an estimated cost near $1 billion, and Mendenhall Glacier thinning. Shellfish poisoning was described as increasingly unpredictable, with closures, high toxins in butter clams, and toxins found in wolf scat.
+
+**Marketplace** covered Trump's overnight strikes on a Cuban naval shipyard, airline cancellations of Cuba flights after an FAA restriction, and market moves, including the 10-year Treasury yield rising to 5.03%. The strong dollar, which is up 8.24% year to date, was tied to safe-haven demand and tech investment, and a record goods trade deficit was linked to AI hardware imports. The same show profiled Afghan refugee entrepreneurs in Houston.

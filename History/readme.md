@@ -1,12 +1,15 @@
-# History
-
-- **Yours Truly, Johnny Dollar: "Glacier Ghost"** included a history segment on James Monroe, the fifth president, and the State Department's role in publishing laws and issuing passports.
-- **Here and Now Anytime** (Reverse Course rerun) covered Klukwan's Chilkat people, who describe their village as ancient, with landslides long part of its history, and who now feel stuck because they can no longer relocate as they once did.
-
-Historical material is sparse and mostly appears as segments inside other formats: a presidential-era civics lesson in a radio drama, and Indigenous place history in a news reportage.
-
+---
+title: History
 ---
 
 <img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
+**Thursday, December 31, 2026**
+
 [Back to the main synopsis](../)
+
+---
+
+# History
+
+History surfaced mainly in vintage and reference-style material. **Yours Truly, Johnny Dollar (Sarah Deering case)** opened with a segment recounting James Monroe's presidency. The Johnny Dollar radio dramas themselves are set in the past, with stories built on 1920s-era Hollywood and mid-century insurance investigations, and they offer a period view of how claims and fraud were handled. **Catechism in a Year** drew on early Church writers (Augustine, Ambrose and Peter Chrysologus) when discussing the Eucharist.

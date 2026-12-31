@@ -1,9 +1,17 @@
-# Comedy
-
-Comedy material appears in one show: **No Laying Up**. Its banter centres on friendly roasting and the group's rivalries. Recurring topics include accusations of sandbagging (misrepresenting one's golf handicap), disputes over rules calls, a bench at Denaverty, and Randy's tree-and-bench stories. The hosts also debated a tip from Brian Barber about keeping the driver in the cart to save time between shots. The humour is conversational and rooted in the group's shared history rather than scripted bits.
-
+---
+title: Comedy
 ---
 
 <img src="../podtrac_logo.png" alt="Podtrac" width="100%">
 
+**Thursday, December 31, 2026**
+
 [Back to the main synopsis](../)
+
+---
+
+# Comedy
+
+Comedy turned up in several shows, mostly as loose banter rather than formal sketches. In **No Laying Up**, the hosts riffed on Neil's Augusta 90s round, an unposted score, a "Kevin McAllister" joke about Solly's newfound fearlessness, and a running bit about cart-clubs habits. In **Cover 3 Podcast**, the humour centred on a mayonnaise bet from the "Duke's Mayo Bowl," with Chip doused twice after the tailgate voted for it, plus Bill Belichick jokes and on-air antics. **Who Smarted Live** brought a kids' comedy-trivia format, with hosts Smarty Pants and Smarty Parents promoting a live show.
+
+Across these shows, the trend is comedy built on friendship and inside jokes, with the hosts' personal mishaps and sports-related teasing doing most of the work.
