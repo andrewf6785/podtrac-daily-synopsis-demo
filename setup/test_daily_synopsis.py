@@ -143,7 +143,7 @@ class DailyRun(unittest.TestCase):
         self.assertTrue(self.day.is_dir())
         self.assertEqual([p for p in self.day.rglob("*") if p.is_file()], [])
         self.assertEqual({p.name for p in self.cloud.rglob("*") if p.is_file()},
-                         {"a.srt", "b.SRT", "notes.txt"})  # the cloud is never changed
+                         {"notes.txt"})
         self.assertEqual({p.name for p in self.synopsis.iterdir()},
                          {*ds.CATEGORIES, "readme.md", "podtrac_logo.png"})
         self.assertTrue((self.root / "podcasts" / "state.db").exists())
@@ -208,6 +208,7 @@ class DailyRun(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_day()
         self.assertTrue((self.day / "a.srt").exists())
+        self.assertTrue((self.cloud / "a.srt").exists())
         paid = len(FakeAPI.calls)
         self.config["remote"] = str(self.remote)
         self.assertEqual(self.run_day(), 0)
@@ -234,6 +235,28 @@ class DailyRun(unittest.TestCase):
         timer.start()
         self.assertEqual(self.run_day(wait=True), 0)
         self.assertIn("late.srt", str(FakeAPI.calls[0]["messages"]))
+
+    def test_cloud_files_added_or_replaced_during_the_run_stay(self):
+        for name in ("used é, 1.srt", "replaced.srt", "#odd name.srt"):
+            self.add(name)
+        real = ds.publish
+
+        def publish(*args):
+            real(*args)
+            self.add("replaced.srt", SRT + "\nnewer")
+            self.add("server2/new.srt")
+        with mock.patch.object(ds, "publish", publish):
+            self.assertEqual(self.run_day(), 0)
+        self.assertEqual({p.name for p in self.cloud.rglob("*.srt")}, {"replaced.srt", "new.srt"})
+
+    def test_failed_cloud_delete_does_not_fail_the_day(self):
+        self.add("a.srt")
+        real = ds.rclone
+        def broken(*args):
+            return subprocess.CompletedProcess(args, 1, "", "no access") if args[0] == "delete" else real(*args)
+        with mock.patch.object(ds, "rclone", broken):
+            self.assertEqual(self.run_day(), 0)
+        self.assertTrue((self.cloud / "a.srt").exists())
 
     def test_same_file_name_from_two_servers(self):
         self.add("server1/show.srt")

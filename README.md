@@ -7,7 +7,7 @@ https://andrewf6785.github.io/podtrac-daily-synopsis-demo/
 1. During the day, any number of servers upload podcast transcripts (`.srt`) to `srt_today_YYYY-MM-DD` on OneDrive.
 2. At 11:55 PM, one server pulls that folder with rclone.
 3. Claude Haiku 5.5 writes a synopsis of what the day's podcasts talked about in each of 10 categories, and one overall synopsis.
-4. The result is pushed to GitHub, and the website updates.
+4. The result is pushed to GitHub, and the website updates. The transcripts are then deleted from OneDrive.
 
 ## Branches
 - `main`: the code, in [`setup`](setup)

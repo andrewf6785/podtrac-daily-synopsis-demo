@@ -2,9 +2,9 @@
 """Turn one day of podcast transcripts into a category synopsis and push it to GitHub.
 
 Several servers upload their transcripts to srt_today_YYYY-MM-DD in cloud storage. rclone
-copies that folder to the same name in <podcasts_dir>; nothing in the cloud is ever changed.
-All work happens in <podcasts_dir>/synopsis. The local .srt copies are deleted once GitHub
-has confirmed the push. Until then every finished API result is kept in synopsis/.work, so
+copies that folder to the same name in <podcasts_dir>. All work happens in
+<podcasts_dir>/synopsis. The .srt files that were used are deleted, in the cloud and locally,
+once GitHub has confirmed the push. Until then every finished API result is kept in synopsis/.work, so
 a failed run can be repeated without paying for the same work twice.
 """
 import argparse
@@ -158,16 +158,40 @@ def sign_in_help():
     return f"Sign in with: {sys.executable} {Path(__file__).resolve()} --cloud"
 
 
+def cloud_folder(day, config):
+    cloud = config["cloud"]
+    return f"{cloud}{'' if cloud.endswith((':', '/')) else '/'}{day.name}"
+
+
 def pull(day, config):
     """Copy new and changed .srt files down. `copy` never deletes or uploads anything."""
-    cloud = config["cloud"]
-    source = f"{cloud}{'' if cloud.endswith((':', '/')) else '/'}{day.name}"
+    source = cloud_folder(day, config)
     done = rclone("copy", source, str(day), "--include", "*.srt", "--ignore-case",
                   "--transfers", "8", "--retries", "2", "--log-level", "ERROR")
     if done.returncode == 3:
         raise RuntimeError(f"{source} does not exist yet")
     if done.returncode:
         raise RuntimeError(f"could not pull {source}: {last_line(done)}. {sign_in_help()}")
+
+
+def delete_from_cloud(day, work, seen, config):
+    """Delete the cloud files that were used. New files, and newer versions, stay."""
+    source = cloud_folder(day, config)
+    listed = rclone("lsf", source, "--recursive", "--files-only", "--format", "stp", "--separator", "\t")
+    used = set()
+    for path, (mtime, size) in seen.items():
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(mtime // 10**9))
+        used.add(f"{size}\t{when}\t{path.relative_to(day)}")
+    names = [line.split("\t", 2)[2] for line in listed.stdout.splitlines() if line in used]
+    if names:
+        (work / "delete.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+        done = rclone("delete", source, "--files-from-raw", str(work / "delete.txt"), "--log-level", "ERROR")
+    else:
+        done = listed
+    if done.returncode:  # the synopsis is already published, so this is not a failed run
+        log(f"Could not delete from {source}: {last_line(done)}")
+    else:
+        log(f"Deleted {len(names)} of {len(seen)} used transcripts from {source}")
 
 
 # ---------------------------------------------------------------- transcripts
@@ -497,7 +521,7 @@ def publish(synopsis, work, date, categories, overall, config):
 
 
 def clean_up(work, seen):
-    """Delete the transcripts that were used. Files that arrived or changed since stay."""
+    """Delete the local transcripts that were used. Files that arrived or changed since stay."""
     for path, before in seen.items():
         try:
             now = path.stat()
@@ -558,6 +582,7 @@ def process(day, synopsis, work, date, config):
     categories, overall, skipped = make_synopses(Claude(config), shows, work, config)
     write_synopsis(synopsis, date, categories, overall)
     publish(synopsis, work, date, categories, overall, config)
+    delete_from_cloud(day, work, seen, config)
     clean_up(work, seen)
     if skipped:
         log(f"{len(skipped)} shows were left out: {', '.join(skipped)}")

@@ -73,8 +73,8 @@ Put one or more `.srt` files in `srt_today_YYYY-MM-DD` on OneDrive, then run thi
 ~/podtrac-daily-synopsis/setup/.venv/bin/python ~/podtrac-daily-synopsis/setup/daily_synopsis.py --now --date 2026-12-31
 ```
 
-It prints the link to the new branch. The local copies are deleted after
-the push; the files on OneDrive are not.
+It prints the link to the new branch. **The `.srt` files it used are
+deleted after the push, on OneDrive and locally.**
 
 ## What happens each night
 
@@ -89,8 +89,9 @@ the push; the files on OneDrive are not.
 5. Puts Contact Us, the logo, the date and the links at the top of each page, and pushes to a
    branch such as `December-31-Thursday-2026`. Earlier branches and `main` are left alone. It then
    updates the `gh-pages` branch, which always holds the newest day for the website.
-6. After GitHub confirms the push, deletes the local `.srt` copies and its temporary files.
-   It never changes or deletes anything on OneDrive.
+6. After GitHub confirms the push, deletes the `.srt` files it used, on OneDrive and locally,
+   and its temporary files. The folders stay, and so does any file that was added or replaced on
+   OneDrive during the run. Deleted files go to the OneDrive recycle bin first.
 
 ```
 /podcasts/
@@ -139,7 +140,7 @@ Read the log, including token counts:
 journalctl -t podtrac-synopsis --since yesterday
 ```
 
-**If a run fails**, the local transcripts stay where they are. Repeat the day with the first-run command
+**If a run fails**, the transcripts stay where they are, on OneDrive and locally. Repeat the day with the first-run command
 and that day's date. Finished API work is reused, not paid for again.
 
 If Claude declines a transcript, the run continues without it and the log names it.
