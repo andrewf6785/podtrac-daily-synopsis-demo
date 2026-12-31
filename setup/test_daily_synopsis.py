@@ -263,8 +263,25 @@ class DailyRun(unittest.TestCase):
         self.add("server2/show.srt", SRT.replace("42", "43"))
         self.assertEqual(self.run_day(), 0)
         sent = FakeAPI.calls[0]["messages"][0]["content"]
-        self.assertIn("server1/show.srt", sent)
-        self.assertIn("server2/show.srt", sent)
+        self.assertIn("=== show.srt ===\nHello there 42", sent)
+        self.assertIn("=== show_1.srt ===\nHello there 43", sent)
+        self.assertEqual(list(self.cloud.rglob("*.srt")), [])
+        self.assertEqual(list(self.day.iterdir()), [])
+
+    def test_names_stay_put_when_a_failed_run_is_repeated(self):
+        self.add("b/show.srt")
+        self.add("c/show.srt", SRT.replace("42", "43"))
+        self.add("c/show_1.srt", SRT.replace("42", "44"))
+        ds.pull(self.day, self.config)
+        first = ds.collect(self.day)
+        self.assertEqual(first, {"show.srt": "b/show.srt", "show_1.srt": "c/show.srt", "show_1_1.srt": "c/show_1.srt"})
+        self.add("a/show.srt", SRT.replace("42", "45"))   # sorts first, arrives last
+        self.add("b/show.srt", SRT.replace("42", "4600"))  # replaced by a newer version
+        ds.pull(self.day, self.config)
+        self.assertEqual(ds.collect(self.day), {**first, "show_2.srt": "a/show.srt"})
+        texts = {p.name: ds.clean_srt(p.read_bytes()) for p in ds.find_transcripts(self.day)}
+        self.assertEqual({n: t.split()[2] for n, t in texts.items()},
+                         {"show.srt": "4600", "show_1.srt": "43", "show_1_1.srt": "44", "show_2.srt": "45"})
 
     def test_nightly_run_without_rclone_or_sign_in_says_what_to_do(self):
         ds.ensure_cloud(self.config, ask=False)

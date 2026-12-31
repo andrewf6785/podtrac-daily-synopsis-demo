@@ -56,14 +56,17 @@ the top level. To check or repeat the sign-in at any time:
 
 ## Uploading from the other servers
 
-Each server puts its `.srt` files in the folder for the day, before 11:55 PM on this server's clock:
+Each server uploads its `.srt` files to **its own subfolder** of the day's folder, and finishes
+before 11:55 PM on this server's clock:
 
 ```bash
 rclone copy /path/to/srt/files "onedrive:srt_today_$(date +%F)/$(hostname)" --include "*.srt"
 ```
 
-The subfolder named after the server is optional. Without it, two servers that upload the same
-file name overwrite each other.
+The subfolder (here the server's host name, which must differ between servers) matters: OneDrive
+cannot hold two files with the same name in one folder, so without it the later upload replaces
+the earlier one. When the files are pulled they all go into one local folder, and files that share
+a name get a number: `show.srt`, `show_1.srt`, `show_2.srt`.
 
 ## First run
 
@@ -78,7 +81,8 @@ deleted after the push, on OneDrive and locally.**
 
 ## What happens each night
 
-1. At 11:55 PM, copies the day's `.srt` files from OneDrive to the same folder name in `/podcasts`.
+1. At 11:55 PM, copies the day's `.srt` files from OneDrive to the same folder name in `/podcasts`,
+   numbering files that share a name.
    It then looks for new files every minute, and starts when none have come for 5 minutes. It
    retries network faults, and gives up after 3 hours. Files uploaded later are not included.
 2. Removes timestamps and combines the transcripts, with each file's name above its text.
